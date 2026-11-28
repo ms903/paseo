@@ -1,3 +1,4 @@
+import { withAntigravitySubagents } from "./subagents.js";
 import { stat } from "node:fs/promises";
 import { execCommand } from "@getpaseo/plugin/server";
 import { runAcpProvider, type AcpTransformer } from "@getpaseo/plugin/server/acp";
@@ -212,6 +213,13 @@ export function createAntigravityProvider(): ProviderRegistration {
   });
   return {
     ...provider,
+    async connect(request) {
+      return withAntigravitySubagents(
+        await provider.connect(request),
+        request.launch?.env,
+        request.capabilities.includes("session.subsession"),
+      );
+    },
     docsUrl: "https://paseo.sh/docs/supported-providers/antigravity#troubleshooting",
     // agy documents no update command and no release source, so there is nothing to check or run.
     installation: {
