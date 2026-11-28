@@ -1,0 +1,4 @@
+{"variant":"release-desktop","phase":"waiting","workspaceStatus":"done","childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":true,"runningRing":false,"heartbeatRing":false}
+{"variant":"release-desktop","phase":"firing","workspaceStatus":"running","childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":false,"runningRing":true,"heartbeatRing":false}
+{"variant":"release-desktop","phase":"between-turns","workspaceStatus":"done","childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":true,"runningRing":false,"heartbeatRing":false}
+{"variant":"release-desktop","phase":"stopped","workspaceStatus":"done","childTasks":[],"grayDot":true,"runningRing":false,"heartbeatRing":false}

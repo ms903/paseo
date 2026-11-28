@@ -1,0 +1,4 @@
+{"phase":"no heartbeat","workspaceStatus":"done","hasScheduledHeartbeat":false}
+{"phase":"child schedule","workspaceStatus":"done","hasScheduledHeartbeat":true}
+{"phase":"only parent remains","workspaceStatus":"done","hasScheduledHeartbeat":true}
+{"phase":"last heartbeat stopped","workspaceStatus":"done","hasScheduledHeartbeat":false}

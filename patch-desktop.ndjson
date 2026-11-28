@@ -1,0 +1,7 @@
+{"variant":"patch-desktop","phase":"waiting","workspaceStatus":"done","workspaceHasHeartbeat":true,"childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":true,"runningRing":false,"heartbeatRing":false}
+{"variant":"patch-desktop","phase":"enabled","workspaceStatus":"done","workspaceHasHeartbeat":true,"childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":false,"runningRing":false,"heartbeatRing":true}
+{"variant":"patch-desktop","phase":"firing","workspaceStatus":"running","workspaceHasHeartbeat":true,"childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":false,"runningRing":true,"heartbeatRing":false}
+{"variant":"patch-desktop","phase":"between-turns","workspaceStatus":"done","workspaceHasHeartbeat":true,"childTasks":[{"kind":"heartbeat","description":"Check child progress"}],"grayDot":false,"runningRing":false,"heartbeatRing":true}
+{"variant":"patch-desktop","phase":"stopped","workspaceStatus":"done","childTasks":[],"grayDot":true,"runningRing":false,"heartbeatRing":false}
+{"variant":"patch-desktop","phase":"parent-only","workspaceStatus":"done","ring":true}
+{"variant":"patch-desktop","phase":"disabled","grayDot":true}
