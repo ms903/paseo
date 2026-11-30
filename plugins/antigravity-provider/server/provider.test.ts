@@ -1017,3 +1017,253 @@ child.on("exit", (code) => process.exit(code ?? 1));
     await connection.close();
   }
 });
+
+it("reports AGY child conversations through the built-in subagent stream", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const { withAntigravitySubagents } = await import("./subagents.js");
+  const root = await mkdtemp(path.join(tmpdir(), "paseo-agy-child-"));
+  directories.push(root);
+  const parent = "132f15ac-44ed-485c-a0d5-315868cdf544";
+  const child = "6755c1e0-41d7-4ac4-a318-3156be4465e1";
+  const nested = "9e14dc46-d737-4eff-971e-c59fa802da01";
+  const swarm = "8bfaa11a-a5a7-469f-8c36-fc32a8a3597a";
+  const other = "5fda9915-a83a-4d23-91b0-cb8a375c89c5";
+  const late = "30ebac1a-b148-4d53-8950-c1127d33b635";
+  const runtimeDir = path.join(root, "antigravity-cli", "brain", parent, ".system_generated");
+  const system = (from: string) => ({
+    step_index: 0,
+    type: "SYSTEM_MESSAGE",
+    content: "[Message] sender=" + from + " content=Review",
+  });
+  const log = async (id: string, rows: object[]) => {
+    const dir = path.join(root, "antigravity-cli", "brain", id, ".system_generated", "logs");
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      path.join(dir, "transcript.jsonl"),
+      rows.map((row) => JSON.stringify(row)).join("\n") + "\n",
+    );
+  };
+  const spawn = (id: string, index = 0) => [
+    {
+      step_index: index,
+      type: "PLANNER_RESPONSE",
+      tool_calls: [
+        {
+          name: "invoke_subagent",
+          args: { Role: JSON.stringify("Research"), Prompt: "Review the implementation" },
+        },
+      ],
+    },
+    {
+      step_index: index + 1,
+      type: "GENERIC",
+      status: "DONE",
+      content: 'Created the following subagent:\n{"conversationId":"' + id + '"}',
+    },
+  ];
+  const receipt = "e48b1247-f70a-44bf-8543-4cfe414f65e8";
+  await log(parent, [
+    ...spawn(child),
+    {
+      step_index: 2,
+      type: "PLANNER_RESPONSE",
+      tool_calls: [{ name: "swarm", args: { action: JSON.stringify("add") } }],
+    },
+    {
+      step_index: 3,
+      type: "GENERIC",
+      content: JSON.stringify({ added: [{ conversation_id: receipt, name: "Receipt only" }] }),
+    },
+  ]);
+  await log(receipt, [
+    system(parent),
+    { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", content: "No roster required" },
+  ]);
+  await log(child, [
+    system(parent),
+    ...spawn(nested, 1),
+    { step_index: 3, type: "PLANNER_RESPONSE", status: "RUNNING", thinking: "Working" },
+  ]);
+  await log(nested, [
+    system(child),
+    { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", content: "Finished" },
+  ]);
+  await mkdir(path.join(runtimeDir, "swarm"), { recursive: true });
+  await mkdir(path.join(runtimeDir, "subagents"), { recursive: true });
+  const roster = (state: string) =>
+    writeFile(
+      path.join(runtimeDir, "swarm", "members.json"),
+      JSON.stringify({
+        members: [
+          { name: "Verifier", conversation_id: swarm, state },
+          { conversation_id: other, state: "working" },
+          { conversation_id: parent, state: "working" },
+        ],
+      }),
+    );
+  await roster("working");
+  await writeFile(
+    path.join(runtimeDir, "subagents", swarm + ".json"),
+    JSON.stringify({ conversationId: swarm, subagentDescriptor: { role: "Verifier" } }),
+  );
+  await log(swarm, [
+    system(parent),
+    {
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      status: "RUNNING",
+      content: "Verifying",
+      tool_calls: [{ name: "read_file", args: { path: "manifest.txt" } }],
+    },
+  ]);
+  await log(other, [
+    { step_index: 0, type: "USER_INPUT", content: "Unrelated conversation" },
+    { step_index: 1, type: "PLANNER_RESPONSE", content: "Private answer" },
+  ]);
+
+  let listener: (event: ProviderEvent) => void = () => {};
+  const connection = withAntigravitySubagents(
+    {
+      version: 1,
+      capabilities: [],
+      async send(input) {
+        if (input.type !== "session.open") return;
+        listener({
+          type: "session.opened",
+          sessionId: input.sessionId,
+          restoration: "core",
+          capabilities: [],
+          cwd: root,
+          persistence: { version: 1, data: { sessionId: parent } },
+        });
+        listener({ type: "session.ready", sessionId: input.sessionId, requestId: input.requestId });
+      },
+      onEvent(fn) {
+        listener = fn;
+        return () => {};
+      },
+      async close() {},
+    },
+    { GEMINI_DIR: root },
+  );
+  try {
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    await connection.send({
+      type: "session.open",
+      sessionId: "parent",
+      requestId: "open",
+      history: "replay",
+      config: { cwd: root, env: {}, mcpServers: {} },
+    });
+    const childId = "parent:agy:" + child;
+    const nestedId = "parent:agy:" + nested;
+    await expect
+      .poll(() =>
+        events.some(
+          (event) =>
+            event.type === "session.turn" &&
+            event.sessionId === nestedId &&
+            event.state === "completed",
+        ),
+      )
+      .toBe(true);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "session.opened",
+        sessionId: childId,
+        parentSessionId: "parent",
+        title: "Research",
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "session.opened",
+        sessionId: nestedId,
+        parentSessionId: childId,
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "timeline.item",
+        sessionId: childId,
+        item: expect.objectContaining({ type: "reasoning", text: "Working" }),
+      }),
+    );
+    expect(
+      events.filter((event) => event.type === "session.opened" && event.sessionId === childId),
+    ).toHaveLength(1);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "timeline.item",
+        sessionId: "parent:agy:" + receipt,
+        item: expect.objectContaining({ type: "assistant_message", text: "No roster required" }),
+      }),
+    );
+    const swarmId = "parent:agy:" + swarm;
+    await expect
+      .poll(() => events.filter((e) => e.type === "session.opened" && e.sessionId === swarmId))
+      .toHaveLength(1);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "session.opened",
+        sessionId: swarmId,
+        title: "Verifier",
+        parentSessionId: "parent",
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "timeline.item",
+        sessionId: swarmId,
+        item: expect.objectContaining({ type: "assistant_message", text: "Verifying" }),
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "timeline.item",
+        sessionId: swarmId,
+        item: expect.objectContaining({ type: "tool_call", name: "read_file" }),
+      }),
+    );
+    expect(events.some((e) => "sessionId" in e && e.sessionId.endsWith(other))).toBe(false);
+    await roster("waiting");
+    await writeFile(
+      path.join(runtimeDir, "subagents", late + ".json"),
+      JSON.stringify({
+        conversation_id: late,
+        subagentDescriptor: { role: "Late worker" },
+        state: "working",
+      }),
+    );
+    await expect
+      .poll(
+        () =>
+          events.some(
+            (e) => e.type === "session.turn" && e.sessionId === swarmId && e.state === "completed",
+          ),
+        { timeout: 4500 },
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        events.some((e) => e.type === "session.opened" && e.sessionId === "parent:agy:" + late),
+      )
+      .toBe(true);
+    await roster("working");
+    await expect
+      .poll(
+        () =>
+          events.some(
+            (e) => e.type === "session.turn" && e.sessionId === swarmId && e.state === "started",
+          ),
+        { timeout: 4500 },
+      )
+      .toBe(true);
+    expect(
+      events.filter((e) => e.type === "session.opened" && e.sessionId === swarmId),
+    ).toHaveLength(1);
+  } finally {
+    await connection.close();
+  }
+}, 15000);
